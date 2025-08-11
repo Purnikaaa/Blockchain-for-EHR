@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}My Medical Records{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12">
+    <h2><i class="fas fa-file-medical me-2"></i>My Medical Records</h2>
+    <p class="text-muted">View your blockchain-secured medical history</p>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Records</h5>
+        <button class="btn btn-primary btn-sm" onclick="loadMedicalRecords()">
+          <i class="fas fa-sync-alt me-2"></i>Refresh
+        </button>
+      </div>
+      <div class="card-body">
+        <div id="medicalRecordsContainer">
+          <div class="text-center py-4">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-muted">Loading your medical records...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Record Detail Modal -->
+<div class="modal fade" id="recordDetailModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Medical Record Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="recordDetailContent"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() { loadMedicalRecords(); });
+
+async function loadMedicalRecords() {
+  const container = document.getElementById('medicalRecordsContainer');
+  try {
+    const res = await fetch(`/api/medical-records/{{ patient.id }}`);
+    const result = await res.json();
+    if (result.records) {
+      if (result.records.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-4">
+            <i class="fas fa-file-medical fa-3x text-muted mb-3"></i>
+            <p class="text-muted">No medical records found.</p>
+          </div>
+        `;
+      } else {
+        let content = '<div class="table-responsive"><table class="table table-hover">';
+        content += '<thead class="table-light"><tr><th>Date</th><th>Diagnosis</th><th>Treatment</th><th>Doctor</th><th>Actions</th></tr></thead><tbody>';
+        result.records.forEach(record => {
+          const date = new Date(record.timestamp * 1000).toLocaleDateString();
+          const data = record.medical_data;
+          content += `<tr>
+            <td>${data.visit_date || date}</td>
+            <td>${data.diagnosis || 'N/A'}</td>
+            <td>${(data.treatment || '').substring(0, 50)}${(data.treatment || '').length > 50 ? '...' : ''}</td>
+            <td><small class="text-muted">${record.doctor_address}</small></td>
+            <td><button class="btn btn-sm btn-outline-primary" onclick='viewRecordDetail(${JSON.stringify(record).replace(/"/g, '&quot;')})'>View</button></td>
+          </tr>`;
+        });
+        content += '</tbody></table></div>';
+        container.innerHTML = content;
+      }
+    } else {
+      container.innerHTML = `<div class="alert alert-danger">Error: ${result.error || 'Failed to load records'}</div>`;
+    }
+  } catch (e) {
+    container.innerHTML = `<div class="alert alert-danger">Error loading records: ${e.message}</div>`;
+  }
+}
+
+function viewRecordDetail(record) {
+  const data = record.medical_data;
+  const date = new Date(record.timestamp * 1000);
+  let content = `
+    <div class="row">
+      <div class="col-md-6">
+        <h6 class="text-primary">Visit</h6>
+        <p><strong>Date:</strong> ${data.visit_date || date.toLocaleDateString()}</p>
+        <p><strong>Time:</strong> ${date.toLocaleTimeString()}</p>
+        <p><strong>Record ID:</strong> ${record.id}</p>
+      </div>
+      <div class="col-md-6">
+        <h6 class="text-primary">Blockchain</h6>
+        <p><strong>Status:</strong> Secured</p>
+        <p><strong>Timestamp:</strong> ${date.toLocaleString()}</p>
+        <p><strong>Active:</strong> ${record.is_active ? 'Yes' : 'No'}</p>
+      </div>
+    </div>
+    <hr>
+  `;
+  if (data.diagnosis) content += `<h6 class="text-primary">Diagnosis</h6><p>${data.diagnosis}</p>`;
+  if (data.treatment) content += `<h6 class="text-primary">Treatment</h6><p>${data.treatment}</p>`;
+  if (data.medications) content += `<h6 class="text-primary">Medications</h6><p>${data.medications}</p>`;
+  if (data.notes) content += `<h6 class="text-primary">Notes</h6><p>${data.notes}</p>`;
+  document.getElementById('recordDetailContent').innerHTML = content;
+  new bootstrap.Modal(document.getElementById('recordDetailModal')).show();
+}
+</script>
+{% endblock %}
+

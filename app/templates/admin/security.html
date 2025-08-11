@@ -1,0 +1,548 @@
+{% extends "base.html" %}
+
+{% block title %}Security Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h2><i class="fas fa-shield-alt me-2"></i>Security Dashboard</h2>
+        <p class="text-muted">Monitor security events and manage blocked IP addresses</p>
+    </div>
+</div>
+
+<!-- Live Overview (DDoS focused) -->
+<div class="row mb-4" id="liveOverview">
+    <div class="col-md-2">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="text-muted">RPS</div>
+                <div class="h3" id="stat_rps">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="text-muted">RPM</div>
+                <div class="h3" id="stat_rpm">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="text-muted">Req (1h)</div>
+                <div class="h3" id="stat_hour">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="text-muted">Tracked IPs</div>
+                <div class="h3" id="stat_ips">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="text-muted">Blocked IPs</div>
+                <div class="h3 text-danger" id="stat_blocked">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="text-muted">Suspicious IPs</div>
+                <div class="h3 text-warning" id="stat_suspicious">0</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Traffic Timeline + Controls -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="fas fa-wave-square me-2"></i>Traffic Timeline (last 5 min)</h5>
+                <small class="text-muted">Auto-refreshing</small>
+            </div>
+            <div class="card-body">
+                <canvas id="trafficChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card mb-3">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-tools me-2"></i>Controls</h5>
+            </div>
+            <div class="card-body">
+                <form id="securityConfigForm">
+                    <div class="mb-2">
+                        <label class="form-label">Per-IP RPS threshold</label>
+                        <input type="number" class="form-control" id="cfg_rps" placeholder="20">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Global RPS threshold</label>
+                        <input type="number" class="form-control" id="cfg_global_rps" placeholder="200">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Failed logins threshold</label>
+                        <input type="number" class="form-control" id="cfg_failed" placeholder="5">
+                    </div>
+                    <hr>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="cfg_iforest_enabled">
+                        <label class="form-check-label" for="cfg_iforest_enabled">Enable IsolationForest anomaly detection (optional)</label>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">IsolationForest threshold (score)</label>
+                        <input type="number" step="0.01" class="form-control" id="cfg_iforest_threshold" placeholder="-0.20">
+                        <small class="text-muted">Scores lower than this are considered anomalies</small>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">IsolationForest contamination</label>
+                        <input type="number" step="0.01" class="form-control" id="cfg_iforest_contamination" placeholder="0.05">
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-save me-2"></i>Apply</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-user-slash me-2"></i>Manual Block</h5>
+            </div>
+            <div class="card-body">
+                <form id="manualBlockForm" class="row g-2">
+                    <div class="col-7">
+                        <input type="text" class="form-control" id="block_ip" placeholder="IP address">
+                    </div>
+                    <div class="col-5">
+                        <input type="number" class="form-control" id="block_minutes" placeholder="Duration (min)" value="60">
+                    </div>
+                    <div class="col-12">
+                        <input type="text" class="form-control" id="block_reason" placeholder="Reason" value="Manual block by admin">
+                    </div>
+                    <div class="col-12 d-grid">
+                        <button type="submit" class="btn btn-danger"><i class="fas fa-ban me-2"></i>Block IP</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top Offenders & Endpoints -->
+<div class="row mb-4">
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-biohazard me-2"></i>Top Offenders</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped" id="offendersTable">
+                        <thead>
+                            <tr>
+                                <th>IP</th>
+                                <th>Total</th>
+                                <th>Failed Logins</th>
+                                <th>Last Seen</th>
+                                <th>Anomaly</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-5">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-route me-2"></i>Top Endpoints</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped" id="endpointsTable">
+                        <thead>
+                            <tr>
+                                <th>Endpoint</th>
+                                <th>Requests</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Security Overview -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-danger text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ logs|selectattr('severity', 'equalto', 'CRITICAL')|list|length }}</h4>
+                        <p class="card-text">Critical Events</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-exclamation-triangle fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ logs|selectattr('severity', 'equalto', 'HIGH')|list|length }}</h4>
+                        <p class="card-text">High Severity</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-exclamation-circle fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ blocked_ips|length }}</h4>
+                        <p class="card-text">Blocked IPs</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-ban fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ logs|length }}</h4>
+                        <p class="card-text">Total Events</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-chart-line fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Security Logs -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-list me-2"></i>Recent Security Events</h5>
+            </div>
+            <div class="card-body">
+                {% if logs %}
+                <div class="table-responsive">
+                    <table class="table table-striped" id="securityLogsTable">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>IP Address</th>
+                                <th>Attack Type</th>
+                                <th>Severity</th>
+                                <th>Description</th>
+                                <th>Action Taken</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in logs %}
+                            <tr class="{% if log.severity == 'CRITICAL' %}table-danger{% elif log.severity == 'HIGH' %}table-warning{% elif log.severity == 'MEDIUM' %}table-info{% endif %}">
+                                <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                                <td>
+                                    <code>{{ log.ip_address }}</code>
+                                    {% if log.ip_address in blocked_ips|map(attribute='ip_address')|list %}
+                                        <span class="badge bg-danger ms-1">BLOCKED</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ log.attack_type }}</td>
+                                <td>
+                                    <span class="badge bg-{% if log.severity == 'CRITICAL' %}danger{% elif log.severity == 'HIGH' %}warning{% elif log.severity == 'MEDIUM' %}info{% else %}secondary{% endif %}">
+                                        {{ log.severity }}
+                                    </span>
+                                </td>
+                                <td>{{ log.description or 'No description' }}</td>
+                                <td>{{ log.action_taken or 'None' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted">No security events logged yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Blocked IPs Management -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-ban me-2"></i>Blocked IP Addresses</h5>
+            </div>
+            <div class="card-body">
+                {% if blocked_ips %}
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>IP Address</th>
+                                <th>Reason</th>
+                                <th>Blocked At</th>
+                                <th>Expires At</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ip in blocked_ips %}
+                            <tr>
+                                <td><code>{{ ip.ip_address }}</code></td>
+                                <td>{{ ip.reason }}</td>
+                                <td>{{ ip.blocked_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                                <td>
+                                    {% if ip.expires_at %}
+                                        {{ ip.expires_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                                    {% else %}
+                                        <span class="text-muted">Permanent</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if ip.is_active %}
+                                        <span class="badge bg-danger">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if ip.is_active %}
+                                    <button class="btn btn-sm btn-success" onclick="unblockIP('{{ ip.ip_address }}')">
+                                        <i class="fas fa-unlock"></i> Unblock
+                                    </button>
+                                    {% else %}
+                                    <span class="text-muted">Already unblocked</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted">No IP addresses are currently blocked.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// Unblock IP address
+async function unblockIP(ipAddress) {
+    if (confirm(`Are you sure you want to unblock IP address ${ipAddress}?`)) {
+        try {
+            const response = await fetch(`/api/security/unblock-ip/${ipAddress}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                alert('IP address unblocked successfully!');
+                location.reload();
+            } else {
+                alert('Error: ' + result.error);
+            }
+        } catch (error) {
+            alert('Error unblocking IP: ' + error.message);
+        }
+    }
+}
+
+// Initialize DataTable for security logs
+document.addEventListener('DOMContentLoaded', function() {
+    if (document.getElementById('securityLogsTable')) {
+        // Add search and pagination functionality
+        const table = document.getElementById('securityLogsTable');
+        const searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.className = 'form-control mb-3';
+        searchInput.placeholder = 'Search security logs...';
+        
+        table.parentNode.insertBefore(searchInput, table);
+        
+        searchInput.addEventListener('keyup', function() {
+            const searchTerm = this.value.toLowerCase();
+            const rows = table.querySelectorAll('tbody tr');
+            
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(searchTerm) ? '' : 'none';
+            });
+        });
+    }
+});
+
+// Live fetch of security stats
+let trafficChart;
+async function loadSecurityStats() {
+  try {
+    const res = await fetch('/api/security/stats');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to load stats');
+
+    const s = data.summary || {};
+    const d = data.details || {};
+    // Update overview
+    document.getElementById('stat_rps').textContent = s.rps ?? 0;
+    document.getElementById('stat_rpm').textContent = s.rpm ?? 0;
+    document.getElementById('stat_hour').textContent = s.requests_last_hour ?? 0;
+    document.getElementById('stat_ips').textContent = s.total_tracked_ips ?? 0;
+    document.getElementById('stat_blocked').textContent = s.blocked_ips ?? 0;
+    document.getElementById('stat_suspicious').textContent = s.suspicious_ips ?? 0;
+
+    // Update timeline chart
+    const labels = (d.timeline || []).map(p => new Date(p.t * 1000).toLocaleTimeString());
+    const values = (d.timeline || []).map(p => p.count);
+    if (!trafficChart) {
+      const ctx = document.getElementById('trafficChart').getContext('2d');
+      trafficChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets: [{ label: 'Requests/sec', data: values, borderColor: '#0d6efd', fill: false, tension: 0.2 }] },
+        options: { scales: { y: { beginAtZero: true } }, animation: false, plugins: { legend: { display: true } } }
+      });
+    } else {
+      trafficChart.data.labels = labels;
+      trafficChart.data.datasets[0].data = values;
+      trafficChart.update();
+    }
+
+    // Update offenders
+    const offendersBody = document.querySelector('#offendersTable tbody');
+    offendersBody.innerHTML = '';
+    (d.offenders || []).forEach(o => {
+      const tr = document.createElement('tr');
+      const last = o.last_seen ? new Date(o.last_seen * 1000).toLocaleTimeString() : '-';
+      tr.innerHTML = `
+        <td><code>${o.ip}</code></td>
+        <td>${o.total}</td>
+        <td>${o.failed_logins || 0}</td>
+        <td>${last}</td>
+        <td>${o.anomaly !== null && o.anomaly !== undefined ? o.anomaly.toFixed(3) : 'N/A'}</td>
+        <td>
+          <button class="btn btn-sm btn-danger" onclick="blockIP('${o.ip}')"><i class="fas fa-ban"></i></button>
+          <button class="btn btn-sm btn-success ms-1" onclick="unblockIP('${o.ip}')"><i class="fas fa-unlock"></i></button>
+        </td>
+      `;
+      offendersBody.appendChild(tr);
+    });
+
+    // Update endpoints
+    const endpointsBody = document.querySelector('#endpointsTable tbody');
+    endpointsBody.innerHTML = '';
+    (d.endpoints || []).forEach(ep => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${ep.endpoint}</td><td>${ep.count}</td>`;
+      endpointsBody.appendChild(tr);
+    });
+
+  } catch (e) {
+    console.error('Security stats error:', e);
+  }
+}
+
+async function blockIP(ip) {
+  try {
+    const res = await fetch('/api/security/block-ip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip, reason: 'Manual block from offenders', duration: 120 })});
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Failed to block');
+    alert('IP blocked');
+    loadSecurityStats();
+    location.reload();
+  } catch (e) { alert('Error: ' + e.message); }
+}
+
+document.getElementById('manualBlockForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ip = document.getElementById('block_ip').value.trim();
+  const duration = parseInt(document.getElementById('block_minutes').value || '60', 10);
+  const reason = document.getElementById('block_reason').value.trim();
+  if (!ip) return alert('Enter IP');
+  try {
+    const res = await fetch('/api/security/block-ip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip, reason, duration })});
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Failed to block');
+    alert('IP blocked');
+    loadSecurityStats();
+    location.reload();
+  } catch (e) { alert('Error: ' + e.message); }
+});
+
+document.getElementById('securityConfigForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const thresholds = {};
+  const rps = parseInt(document.getElementById('cfg_rps').value || '0', 10);
+  const grps = parseInt(document.getElementById('cfg_global_rps').value || '0', 10);
+  const failed = parseInt(document.getElementById('cfg_failed').value || '0', 10);
+  if (rps > 0) thresholds.requests_per_second = rps;
+  if (grps > 0) thresholds.global_rps = grps;
+  if (failed > 0) thresholds.failed_logins = failed;
+  thresholds.iforest_enabled = document.getElementById('cfg_iforest_enabled').checked;
+  const ifth = parseFloat(document.getElementById('cfg_iforest_threshold').value || 'NaN');
+  const ifct = parseFloat(document.getElementById('cfg_iforest_contamination').value || 'NaN');
+  if (!Number.isNaN(ifth)) thresholds.iforest_threshold = ifth;
+  if (!Number.isNaN(ifct)) thresholds.iforest_contamination = ifct;
+  try {
+    const res = await fetch('/api/security/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thresholds })});
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update');
+    alert('Security config updated');
+    loadSecurityStats();
+  } catch (e) { alert('Error: ' + e.message); }
+});
+
+// Auto-refresh every 5s
+document.addEventListener('DOMContentLoaded', () => {
+  loadSecurityStats();
+  setInterval(loadSecurityStats, 5000);
+});
+</script>
+{% endblock %}

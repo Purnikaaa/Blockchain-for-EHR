@@ -1,0 +1,21 @@
+{
+  "name": "patient-management-blockchain",
+  "version": "1.0.0",
+  "description": "Patient Management System with Blockchain Integration",
+  "main": "index.js",
+  "scripts": {
+    "compile": "truffle compile",
+    "migrate": "truffle migrate",
+    "test": "truffle test",
+    "ganache": "ganache-cli --deterministic --accounts 10 --host 0.0.0.0 --port 8545"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^4.9.3"
+  },
+  "devDependencies": {
+    "truffle": "^5.11.5",
+    "ganache-cli": "^6.12.2"
+  }
+}
+
+
